@@ -1,51 +1,68 @@
+import { passwordHash } from "../utils/password.js";
+
 export const accountsKey = "coworking.accounts.v1";
 export const sessionKey = "coworking.session.v1";
 
-const demoAccounts = [
+export const demoPassword = "123123";
+export const demoAccounts = [
   {
     id: "demo-admin",
     name: "Администратор",
-    email: "admin@coworking.test",
+    email: "admin@mail.ru",
     role: "admin",
     salt: "coworking-demo-admin-v1",
-    hash: "527b14ccc53b29d0f34f84c11a06ccbe831613dc1393a9cbccfe14b7f43176e2",
+    hash: "693bcadbdb01a6ab7ead92a441dcf8eb5838bb0fbe4113e9b870070fe724bca6",
   },
   {
     id: "demo-user",
     name: "Демо-пользователь",
-    email: "user@coworking.test",
+    email: "user@mail.ru",
     role: "user",
     salt: "coworking-demo-user-v1",
-    hash: "48b4751a58239126ee538031e80fb8e2654e6e153b982ba44f2d7007fcf249e4",
+    hash: "06f4321a7d16d9c5ed96eb83b12a6cf43e70aa94ecfb9174b2da84637b5594f7",
   },
 ];
 
 export function readAccounts(storage = localStorage) {
   const raw = storage.getItem(accountsKey);
   const accounts = raw ? JSON.parse(raw) : [];
-  if (
-    !Array.isArray(accounts) ||
-    accounts.some(
-      (a) =>
-        !a ||
-        typeof a.id !== "string" ||
-        typeof a.email !== "string" ||
-        typeof a.name !== "string" ||
-        !["admin", "user"].includes(a.role) ||
-        typeof a.hash !== "string" ||
-        typeof a.salt !== "string",
-    )
-  )
-    throw new Error(
-      "Данные аккаунтов повреждены. Восстановите данные браузера.",
+  if (!Array.isArray(accounts) || !accounts.every(isValidAccount)) {
+    throw new Error("Данные аккаунтов повреждены. Восстановите данные браузера.");
+  }
+
+  // При смене тестовых данных сохраняем id, роль и связь с прошлыми бронями.
+  let changed = false;
+  for (const demo of demoAccounts) {
+    const emailTaken = accounts.some(
+      (account) => account.email === demo.email && account.id !== demo.id,
     );
-  const missing = demoAccounts.filter(
-    (demo) => !accounts.some((a) => a.id === demo.id || a.email === demo.email),
+    if (emailTaken) continue;
+
+    const saved = accounts.find((account) => account.id === demo.id);
+    if (!saved) {
+      accounts.push({ ...demo });
+      changed = true;
+    } else if (saved.email !== demo.email || saved.hash !== demo.hash) {
+      saved.email = demo.email;
+      saved.salt = demo.salt;
+      saved.hash = demo.hash;
+      changed = true;
+    }
+  }
+  if (changed) storage.setItem(accountsKey, JSON.stringify(accounts));
+  return accounts;
+}
+
+function isValidAccount(account) {
+  return (
+    account &&
+    typeof account.id === "string" &&
+    typeof account.email === "string" &&
+    typeof account.name === "string" &&
+    ["admin", "user"].includes(account.role) &&
+    typeof account.hash === "string" &&
+    typeof account.salt === "string"
   );
-  if (!missing.length) return accounts;
-  const next = [...accounts, ...missing];
-  storage.setItem(accountsKey, JSON.stringify(next));
-  return next;
 }
 
 export function validateRegistration({
@@ -74,38 +91,13 @@ export function validateRegistration({
   return "";
 }
 
-async function passwordHash(password, salt) {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(password),
-    "PBKDF2",
-    false,
-    ["deriveBits"],
-  );
-  const bits = await crypto.subtle.deriveBits(
-    {
-      name: "PBKDF2",
-      salt: new TextEncoder().encode(salt),
-      iterations: 210000,
-      hash: "SHA-256",
-    },
-    key,
-    256,
-  );
-  return Array.from(new Uint8Array(bits), (b) =>
-    b.toString(16).padStart(2, "0"),
-  ).join("");
-}
-
 export async function registerAccount(input, storage = localStorage) {
   const error = validateRegistration(input);
   if (error) throw new Error(error);
   const email = input.email.trim().toLowerCase();
   const firstName = input.name.trim();
   const lastName = input.lastName.trim();
-  const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
-    b.toString(16).padStart(2, "0"),
-  ).join("");
+  const salt = crypto.randomUUID();
   const hash = await passwordHash(input.password, salt);
   const accounts = readAccounts(storage);
   if (accounts.some((a) => a.email === email))
@@ -126,11 +118,14 @@ export async function registerAccount(input, storage = localStorage) {
 }
 
 export async function loginAccount(email, password, storage = localStorage) {
-  const account = readAccounts(storage).find(
-    (a) => a.email === email.trim().toLowerCase(),
-  );
-  if (!account || (await passwordHash(password, account.salt)) !== account.hash)
+  const address = email.trim().toLowerCase();
+  const account = readAccounts(storage).find((item) => item.email === address);
+  if (!account) throw new Error("Неверный email или пароль");
+
+  const hash = await passwordHash(password, account.salt);
+  if (hash !== account.hash) {
     throw new Error("Неверный email или пароль");
+  }
   return account;
 }
 

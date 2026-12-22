@@ -2,42 +2,25 @@ import { findSpace } from "../database/spaces.js";
 import { findOffer, getSeatCount } from "./spaceTypes.js";
 import { formatHour, isValidDate } from "./format.js";
 
-const openingHour = 9;
-const closingHour = 21;
-const maxDuration = 8;
-
-export const startHours = Array.from(
-  { length: closingHour - openingHour },
-  (_, index) => openingHour + index,
-);
-export const durations = Array.from(
-  { length: maxDuration },
-  (_, index) => index + 1,
-);
+export const startHours = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+export const durations = [1, 2, 3, 4, 5, 6, 7, 8];
 
 export function isWithinHours(start, duration) {
   return (
-    Number.isInteger(start) &&
-    start >= openingHour &&
-    Number.isInteger(duration) &&
-    duration >= 1 &&
-    duration <= maxDuration &&
-    start + duration <= closingHour
+    startHours.includes(start) &&
+    durations.includes(duration) &&
+    start + duration <= 21
   );
 }
 
 export function bookingStart(booking) {
-  return new Date(`${booking.date}T${formatHour(Number(booking.start))}:00`);
-}
-
-function bookingEnd(booking) {
-  const end = bookingStart(booking);
-  end.setHours(end.getHours() + Number(booking.duration));
-  return end;
+  return new Date(`${booking.date}T${formatHour(booking.start)}:00`);
 }
 
 export function isCompleted(booking, now = new Date()) {
-  return bookingEnd(booking) <= now;
+  const end = bookingStart(booking);
+  end.setHours(booking.start + booking.duration);
+  return end <= now;
 }
 
 export function sortBookings(bookings, now = new Date()) {
@@ -50,64 +33,63 @@ export function sortBookings(bookings, now = new Date()) {
   });
 }
 
-export function seatIsBusy(input, booking) {
-  const start = Number(input.start);
-  const end = start + Number(input.duration);
-  const bookedStart = Number(booking.start);
-  const bookedEnd = bookedStart + Number(booking.duration);
-  return (
-    booking.spaceId === input.spaceId &&
-    booking.type === input.type &&
-    booking.date === input.date &&
-    start < bookedEnd &&
-    end > bookedStart &&
-    // Бронь без номера места занимает всё пространство этого типа.
-    (input.seatId == null ||
-      booking.seatId == null ||
-      input.seatId === booking.seatId)
-  );
+// Бронь с 10 до 12 пересекается с 11–13, но в 12 место уже свободно.
+function overlaps(first, second) {
+  const firstEnd = first.start + first.duration;
+  const secondEnd = second.start + second.duration;
+  return first.start < secondEnd && second.start < firstEnd;
 }
 
-export function isTimeAvailable(input, bookings, now = new Date()) {
-  const start = Number(input.start);
-  const duration = Number(input.duration);
+export function getFreeSeats(input, bookings, now = new Date()) {
+  const { spaceId, type, date, start, duration } = input;
+  const offer = findOffer(findSpace(spaceId), type);
   if (
-    !isValidDate(input.date) ||
+    !offer ||
+    !isValidDate(date) ||
     !isWithinHours(start, duration) ||
     bookingStart(input) <= now
-  )
-    return false;
-  const offer = findOffer(findSpace(input.spaceId), input.type);
-  if (!offer) return false;
-  const seatCount = getSeatCount(offer);
-  for (let seatId = 1; seatId <= seatCount; seatId++) {
-    const candidate = { ...input, start, duration, seatId };
-    if (!bookings.some((booking) => seatIsBusy(candidate, booking)))
-      return true;
+  ) {
+    return [];
   }
-  return false;
+
+  const busySeats = new Set();
+  for (const booking of bookings) {
+    if (booking.spaceId !== spaceId) continue;
+    if (booking.type !== type || booking.date !== date) continue;
+    if (!overlaps(input, booking)) continue;
+
+    // В старых записях без номера места бронировали весь зал.
+    if (booking.seatId == null) return [];
+    busySeats.add(booking.seatId);
+  }
+
+  const free = [];
+  for (let seat = 1; seat <= getSeatCount(offer); seat++) {
+    if (!busySeats.has(seat)) free.push(seat);
+  }
+  return free;
 }
 
-export function availableStarts(input, bookings, now = new Date()) {
-  return startHours.filter((start) =>
-    isTimeAvailable({ ...input, start, duration: 1 }, bookings, now),
-  );
-}
+export function getSchedule(form, bookings, now = new Date()) {
+  // Время начала доступно, если можно забронировать хотя бы один час.
+  const starts = [];
+  for (const hour of startHours) {
+    const interval = { ...form, start: hour, duration: 1 };
+    if (getFreeSeats(interval, bookings, now).length > 0) starts.push(hour);
+  }
+  const start = starts.includes(form.start) ? form.start : starts[0];
 
-export function availableDurations(input, bookings, now = new Date()) {
-  return durations.filter((duration) =>
-    isTimeAvailable({ ...input, duration }, bookings, now),
-  );
-}
+  // Один и тот же номер должен оставаться свободным на весь срок.
+  const durationOptions = [];
+  for (const hours of durations) {
+    const interval = { ...form, start, duration: hours };
+    // Если двух часов подряд уже нет, три часа с тем же началом тоже не найти.
+    if (getFreeSeats(interval, bookings, now).length === 0) break;
+    durationOptions.push(hours);
+  }
 
-export function adjustBookingTime(input, bookings, now = new Date()) {
-  const starts = availableStarts(input, bookings, now);
-  const start = starts.includes(Number(input.start))
-    ? Number(input.start)
-    : starts[0];
-  if (start == null) return { ...input, start: "", duration: "", seatId: null };
-  const options = availableDurations({ ...input, start }, bookings, now);
-  const duration =
-    options.findLast((value) => value <= Number(input.duration)) ?? options[0];
-  return { ...input, start: String(start), duration: String(duration) };
+  const longest = durationOptions.at(-1);
+  const duration = durationOptions.includes(form.duration) ? form.duration : longest;
+  const freeSeats = getFreeSeats({ ...form, start, duration }, bookings, now);
+  return { starts, start, durationOptions, duration, freeSeats };
 }

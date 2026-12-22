@@ -19,8 +19,8 @@ function loadAccounts() {
 }
 
 export function useAccounts() {
-  const [{ accounts, error: accountError }, setAccountState] =
-    useState(loadAccounts);
+  const [state, setAccountState] = useState(loadAccounts);
+  const { accounts, error } = state;
   const [session, setSession] = useState(() => {
     try {
       return sessionStorage.getItem(sessionKey);
@@ -29,6 +29,7 @@ export function useAccounts() {
     }
   });
   const user = accounts.find((account) => account.id === session);
+
   useEffect(() => {
     function refresh(event) {
       if (event.key === accountsKey || event.key === null) {
@@ -38,12 +39,14 @@ export function useAccounts() {
     window.addEventListener("storage", refresh);
     return () => window.removeEventListener("storage", refresh);
   }, []);
+
   function authenticate(account) {
     const next = readAccounts();
     sessionStorage.setItem(sessionKey, account.id);
     setAccountState({ accounts: next, error: "" });
     setSession(account.id);
   }
+
   function logout() {
     try {
       sessionStorage.removeItem(sessionKey);
@@ -57,10 +60,12 @@ export function useAccounts() {
       setSession(null);
     }
   }
+
   function updateRole(id, role) {
     const next = changeRole(readAccounts(), id, role, user?.id);
     localStorage.setItem(accountsKey, JSON.stringify(next));
     setAccountState({ accounts: next, error: "" });
   }
-  return { user, accounts, authenticate, logout, updateRole, accountError };
+
+  return { user, accounts, authenticate, logout, updateRole, accountError: error };
 }

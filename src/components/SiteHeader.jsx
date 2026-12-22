@@ -1,15 +1,11 @@
 import React from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { cities } from "../database/cities.js";
-export default function SiteHeader({
-  user,
-  city,
-  changeCity,
-  theme,
-  setTheme,
-}) {
+
+export default function SiteHeader({ user, city, changeCity, theme, setTheme }) {
   const navigate = useNavigate();
   const isDark = theme === "dark";
+
   return (
     <header className="site-header">
       <a
@@ -29,7 +25,6 @@ export default function SiteHeader({
         <label className="site-header__city">
           <img src="/icons/map-pin.svg" alt="" width="15" height="20" />
           <select
-            className="form__control dropdown"
             aria-label="Выберите город"
             value={city.id}
             onChange={(e) => {
@@ -45,6 +40,42 @@ export default function SiteHeader({
           </select>
         </label>
         <nav className="navigation" aria-label="Основная навигация">
+          <button
+            type="button"
+            className="navigation__theme"
+            aria-label="Тёмная тема"
+            aria-pressed={isDark}
+            title={isDark ? "Включить светлую тему" : "Включить тёмную тему"}
+            onClick={() => setTheme(isDark ? "light" : "dark")}
+          >
+            <svg
+              width="64"
+              height="34"
+              viewBox="0 0 64 34"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <rect
+                x="0.5" y="0.5" width="63" height="33" rx="16.5"
+                fill="var(--surface)" stroke="var(--line)" strokeWidth="1"
+              />
+              <circle
+                cx={isDark ? 47 : 17} cy="17" r="13"
+                fill="var(--action)" stroke="none"
+              />
+              <g stroke={isDark ? "var(--muted)" : "var(--action-text)"}>
+                <circle cx="17" cy="17" r="3.5" />
+                <path d="M17 9v2m0 12v2M9 17h2m12 0h2M11.3 11.3l1.4 1.4m8.6 8.6 1.4 1.4m0-11.4-1.4 1.4m-8.6 8.6-1.4 1.4" />
+              </g>
+              <path
+                stroke={isDark ? "var(--action-text)" : "var(--muted)"}
+                d="M47 10a7 7 0 1 0 7 7 5.5 5.5 0 0 1-7-7Z"
+              />
+            </svg>
+          </button>
           <NavLink to="/" end className="navigation__link">
             Каталог
           </NavLink>
@@ -68,35 +99,6 @@ export default function SiteHeader({
               Войти
             </NavLink>
           )}
-          <button
-            type="button"
-            className="theme-switch"
-            aria-label="Тёмная тема"
-            aria-pressed={isDark}
-            title={isDark ? "Включить светлую тему" : "Включить тёмную тему"}
-            onClick={() => setTheme(isDark ? "light" : "dark")}
-          >
-            <svg
-              width="40"
-              height="20"
-              viewBox="0 0 40 20"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <g className="theme-switch__sun">
-                <circle cx="10" cy="10" r="3.5" />
-                <path d="M10 2v2m0 12v2M2 10h2m12 0h2M4.3 4.3l1.4 1.4m8.6 8.6 1.4 1.4m0-11.4-1.4 1.4m-8.6 8.6-1.4 1.4" />
-              </g>
-              <path
-                className="theme-switch__moon"
-                d="M30 3a7 7 0 1 0 7 7 5.5 5.5 0 0 1-7-7Z"
-              />
-            </svg>
-          </button>
         </nav>
       </div>
     </header>

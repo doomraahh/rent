@@ -1,6 +1,13 @@
 import React, { useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
-import { registerAccount, loginAccount } from "../database/accounts.js";
+import { findSpace } from "../database/spaces.js";
+import {
+  demoAccounts,
+  demoPassword,
+  registerAccount,
+  loginAccount,
+} from "../database/accounts.js";
+
 export default function Auth({ user, authenticate, register = false }) {
   const location = useLocation();
   const [form, setForm] = useState({
@@ -12,37 +19,41 @@ export default function Auth({ user, authenticate, register = false }) {
   });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const from = location.state?.from;
-  const next =
-    typeof from === "string" && /^\/coworkings\/[a-z0-9-]+(?:\?.*)?$/.test(from)
-      ? from
-      : "/bookings";
-  if (user)
-    return (
-      <Navigate to={next} state={{ draft: location.state?.draft }} replace />
-    );
-  const update = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+  const draft = location.state?.draft;
+
+  if (user) {
+    const space = findSpace(draft?.spaceId);
+    const next = space ? `/coworkings/${space.id}` : "/bookings";
+    return <Navigate to={next} state={{ draft }} replace />;
+  }
+
+  function update(event) {
+    const { name, value } = event.target;
+    setForm({ ...form, [name]: value });
     setError("");
-  };
+  }
+
   async function submit(e) {
     e.preventDefault();
     setBusy(true);
     setError("");
     try {
-      authenticate(
-        register
-          ? await registerAccount(form)
-          : await loginAccount(form.email, form.password),
-      );
-    } catch (e) {
+      let account;
+      if (register) {
+        account = await registerAccount(form);
+      } else {
+        account = await loginAccount(form.email, form.password);
+      }
+      authenticate(account);
+    } catch (error) {
       setError(
-        e.message || "Не удалось войти. Проверьте доступ к хранилищу браузера.",
+        error.message || "Не удалось войти. Проверьте доступ к хранилищу браузера.",
       );
     } finally {
       setBusy(false);
     }
   }
+
   return (
     <section className="auth-panel">
       <h1>{register ? "Регистрация" : "Вход"}</h1>
@@ -131,6 +142,7 @@ export default function Auth({ user, authenticate, register = false }) {
         </button>
       </form>
       <p className="auth-panel__switch">
+        {register ? "Уже есть аккаунт?" : "Нет аккаунта?"}{" "}
         <Link
           className="auth-panel__link"
           to={register ? "/login" : "/register"}
@@ -139,6 +151,36 @@ export default function Auth({ user, authenticate, register = false }) {
           {register ? "Войти" : "Зарегистрироваться"}
         </Link>
       </p>
+      {!register && (
+        <details className="demo-accounts">
+          <summary>Тестовые аккаунты</summary>
+          {demoAccounts.map((a) => (
+            <div className="demo-accounts__item" key={a.id}>
+              <strong className="demo-accounts__role">
+                {a.role === "admin" ? "Администратор" : "Пользователь"}
+              </strong>
+              <p className="demo-accounts__credentials">
+                Email: <code className="demo-accounts__value">{a.email}</code>
+              </p>
+              <p className="demo-accounts__credentials">
+                Пароль:{" "}
+                <code className="demo-accounts__value">{demoPassword}</code>
+              </p>
+              <button
+                type="button"
+                className="button button--outline demo-accounts__fill"
+                disabled={busy}
+                onClick={() => {
+                  setForm({ ...form, email: a.email, password: demoPassword });
+                  setError("");
+                }}
+              >
+                Заполнить данные
+              </button>
+            </div>
+          ))}
+        </details>
+      )}
     </section>
   );
 }

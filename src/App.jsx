@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
-import { getCity } from "./database/cities.js";
+import React, { useEffect } from "react";
 import { Routes, Route, Link, Navigate, useLocation } from "react-router-dom";
+import { usePreferences } from "./hooks/usePreferences.js";
 import { useAccounts } from "./hooks/useAccounts.js";
 import { useBookings } from "./hooks/useBookings.js";
 import SiteHeader from "./components/SiteHeader.jsx";
@@ -11,68 +11,21 @@ import Bookings from "./pages/Bookings.jsx";
 import Auth from "./pages/Auth.jsx";
 import Admin from "./pages/Admin.jsx";
 import Profile from "./pages/Profile.jsx";
+
 export default function App() {
   const location = useLocation();
+  const { city, changeCity, cityError, theme, setTheme } = usePreferences();
+  const { user, accounts, authenticate, logout, updateRole, accountError } =
+    useAccounts();
+  const { bookings, addBooking, cancelBooking, storageError, storageReady } =
+    useBookings();
+  const myBookings = user
+    ? bookings.filter((booking) => booking.userId === user.id)
+    : [];
+
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [location.pathname]);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    const onPointer = () => root.setAttribute("data-pointer-focus", "");
-    const onKeyboard = () => root.removeAttribute("data-pointer-focus");
-    window.addEventListener("pointerdown", onPointer, true);
-    window.addEventListener("keydown", onKeyboard, true);
-    return () => {
-      window.removeEventListener("pointerdown", onPointer, true);
-      window.removeEventListener("keydown", onKeyboard, true);
-      onKeyboard();
-    };
-  }, []);
-
-  const [theme, setTheme] = useState(() => {
-    try {
-      return localStorage.getItem("coworking.theme") === "light"
-        ? "light"
-        : "dark";
-    } catch {
-      return "dark";
-    }
-  });
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try {
-      localStorage.setItem("coworking.theme", theme);
-    } catch {
-      // Тема уже применена к текущей странице.
-    }
-  }, [theme]);
-  const [cityId, setCityId] = useState(() => {
-    try {
-      return getCity(localStorage.getItem("coworking.city")).id;
-    } catch {
-      return "vladivostok";
-    }
-  });
-  const [cityError, setCityError] = useState("");
-  const city = getCity(cityId);
-  function changeCity(id) {
-    const nextCityId = getCity(id).id;
-    setCityId(nextCityId);
-    try {
-      localStorage.setItem("coworking.city", nextCityId);
-      setCityError("");
-    } catch {
-      setCityError("Город выбран, но браузер не разрешил сохранить выбор");
-    }
-  }
-  const { user, accounts, authenticate, logout, updateRole, accountError } =
-    useAccounts();
-  const { bookings, save, storageError, storageReady } = useBookings();
-
-  function cancelBooking(id) {
-    return save(bookings.filter((booking) => booking.id !== id));
-  }
 
   return (
     <>
@@ -120,7 +73,7 @@ export default function App() {
                 key={`${location.pathname}${location.search}-${user?.id || "guest"}`}
                 user={user}
                 bookings={bookings}
-                save={save}
+                addBooking={addBooking}
               />
             }
           />
@@ -129,9 +82,7 @@ export default function App() {
             element={
               user ? (
                 <Bookings
-                  bookings={bookings.filter(
-                    (booking) => booking.userId === user.id,
-                  )}
+                  bookings={myBookings}
                   cancelBooking={cancelBooking}
                 />
               ) : (
@@ -167,7 +118,10 @@ export default function App() {
                 />
               ) : user ? (
                 <div className="empty-state">
-                  <h1>Доступ только для администратора</h1>
+                  <h1>Доступ ограничен</h1>
+                  <p className="empty-state__description">
+                    Эта страница доступна только администратору.
+                  </p>
                   <Link to="/">В каталог</Link>
                 </div>
               ) : (
@@ -186,7 +140,7 @@ export default function App() {
           />
         </Routes>
       </main>
-      <SiteFooter />
+      <SiteFooter city={city} />
     </>
   );
 }

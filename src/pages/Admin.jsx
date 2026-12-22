@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { typeLabel } from "../utils/spaceTypes.js";
 import { findSpace } from "../database/spaces.js";
 import { money, formatTimeRange } from "../utils/format.js";
+import { bookingStart } from "../utils/bookingTime.js";
 import CancelBooking from "../components/CancelBooking.jsx";
 
 export default function Admin({
@@ -13,30 +14,26 @@ export default function Admin({
 }) {
   const [tab, setTab] = useState("bookings");
   const [query, setQuery] = useState("");
-  const [cancelId, setCancelId] = useState(null);
   const [error, setError] = useState("");
   const search = query.toLowerCase().trim();
-  const filtered = bookings
-    .map((booking) => ({
-      booking,
-      email: accounts.find((account) => account.id === booking.userId)?.email,
-      spaceName: findSpace(booking.spaceId)?.name,
-    }))
-    .filter(({ booking, email, spaceName }) =>
-      [booking.name, booking.phone, email, spaceName]
-        .join(" ")
-        .toLowerCase()
-        .includes(search),
-    )
-    .sort(
-      (a, b) =>
-        a.booking.date.localeCompare(b.booking.date) ||
-        a.booking.start - b.booking.start,
-    );
+  let total = 0;
+  const filtered = [];
+  for (const booking of bookings) {
+    total += booking.total;
+    const account = accounts.find((item) => item.id === booking.userId);
+    const space = findSpace(booking.spaceId);
+    const fields = [booking.name, booking.phone, account?.email, space?.name];
+    if (fields.join(" ").toLowerCase().includes(search)) {
+      filtered.push({ booking, email: account?.email, spaceName: space?.name });
+    }
+  }
+  filtered.sort((a, b) => bookingStart(a.booking) - bookingStart(b.booking));
+
   return (
     <>
       <div className="page-heading">
         <h1>Админ-панель</h1>
+        <p className="lead">Пользователи и бронирования этого браузера</p>
       </div>
       <div className="admin-stats">
         <div className="admin-stats__item">
@@ -50,19 +47,19 @@ export default function Admin({
         <div className="admin-stats__item">
           <span className="admin-stats__label">Сумма бронирований</span>
           <strong className="admin-stats__value">
-            {money(bookings.reduce((sum, b) => sum + b.total, 0))}
+            {money(total)}
           </strong>
         </div>
       </div>
       <div className="admin-tabs">
         <button
-          className={tab === "bookings" ? "button" : "button button--secondary"}
+          className={tab === "bookings" ? "button" : "button button--outline"}
           onClick={() => setTab("bookings")}
         >
           Бронирования
         </button>
         <button
-          className={tab === "users" ? "button" : "button button--secondary"}
+          className={tab === "users" ? "button" : "button button--outline"}
           onClick={() => setTab("users")}
         >
           Пользователи
@@ -114,20 +111,18 @@ export default function Admin({
                 <strong className="booking-card__value">
                   {money(booking.total)}
                 </strong>
-                <CancelBooking
-                  confirming={cancelId === booking.id}
-                  onAsk={() => setCancelId(booking.id)}
-                  onKeep={() => setCancelId(null)}
-                  onCancel={() => {
-                    if (cancelBooking(booking.id)) setCancelId(null);
-                  }}
-                />
+                <CancelBooking onCancel={() => cancelBooking(booking.id)} />
               </article>
             ))}
           </div>
           {!filtered.length && (
             <div className="empty-state">
               <h2>Бронирования не найдены</h2>
+              <p className="empty-state__description">
+                {query
+                  ? "Попробуйте другой поисковый запрос"
+                  : "Здесь появятся записи пользователей"}
+              </p>
             </div>
           )}
         </>

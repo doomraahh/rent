@@ -30,6 +30,14 @@ export function useBookings() {
     return () => window.removeEventListener("storage", refresh);
   }, []);
 
+  function addBooking(booking) {
+    return save([...state.bookings, booking]);
+  }
+
+  function cancelBooking(id) {
+    return save(state.bookings.filter((booking) => booking.id !== id));
+  }
+
   function save(next) {
     try {
       // Не затираем список, если другая вкладка успела изменить данные.
@@ -54,7 +62,8 @@ export function useBookings() {
   }
   return {
     bookings: state.bookings,
-    save,
+    addBooking,
+    cancelBooking,
     storageError: state.error || saveError,
     storageReady: !state.error,
   };

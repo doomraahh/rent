@@ -1,5 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
+
 export default function Profile({ user, logout }) {
   return (
     <section className="auth-panel">
@@ -24,7 +25,7 @@ export default function Profile({ user, logout }) {
         </Link>
         <button
           type="button"
-          className="button button--secondary"
+          className="button button--outline"
           onClick={logout}
         >
           Выйти из аккаунта
